@@ -77,6 +77,8 @@ gpui::actions!(
         ViewDetails,
         ViewGrid,
         TogglePreview,
+        /// The preview pane moves between the right of the file list and the bottom (Alt+Shift+P).
+        TogglePreviewPosition,
         ToggleSidebar,
         ToggleDualPane,
         SwitchPane,
@@ -412,6 +414,7 @@ fn bind(cx: &mut App) {
         KeyBinding::new("ctrl-shift-6", ViewPhotos, None),
         KeyBinding::new("ctrl-z", Undo, f),
         KeyBinding::new("alt-p", TogglePreview, None),
+        KeyBinding::new("alt-shift-p", TogglePreviewPosition, None),
         KeyBinding::new("ctrl-b", ToggleSidebar, None),
         KeyBinding::new("ctrl-shift-b", ToggleToolbar, None),
         KeyBinding::new("ctrl-y", Redo, f),

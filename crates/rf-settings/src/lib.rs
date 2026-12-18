@@ -1132,10 +1132,13 @@ impl HiddenRecent {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NarrowPreviewMode {
-    #[default]
     Hide,
     Float,
     Normal,
+    /// The pane at the right has no room in a narrow window: it moves under the file list instead of going away, and comes back to
+    /// the right once the window is wide again (the position setting itself is not changed).
+    #[default]
+    Bottom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -2702,7 +2705,7 @@ impl Default for Settings {
             tab_terminal_button: true,
             preview_details: true,
             preview_autoplay_video: false,
-            preview_narrow_mode: NarrowPreviewMode::Hide,
+            preview_narrow_mode: NarrowPreviewMode::Bottom,
             renderer: RendererPref::Auto,
             type_to_filter: false,
             filter_arrow_navigation: false,

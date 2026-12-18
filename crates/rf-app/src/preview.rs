@@ -114,6 +114,9 @@ pub struct Preview {
     /// The pane sits at the bottom of the window: the size of its box (width, height), set by the window every frame.
     /// None = at the right (the tall and narrow layout, which is all that was there before).
     wide: Option<(f32, f32)>,
+    /// The pane may offer its own button that moves it between the right and the bottom (set by the window every frame: not in a
+    /// file dialog, nor while a narrow window has put it at the bottom).
+    movable: bool,
     /// Time marks (a test copy with RUSTYFILES_PREVIEW_TRACE only).
     trace: crate::preview_trace::PaneTrace,
     /// Sniffed `.ts` classification for the current target (`true` = MPEG transport stream, `false` = text/TypeScript).
@@ -352,6 +355,7 @@ impl Preview {
             _autoplay_task: None,
             _picture_save: None,
             wide: None,
+            movable: false,
             trace: Default::default(),
             ts_video: None,
             pair: None,
@@ -1085,6 +1089,42 @@ impl Preview {
         }
     }
 
+    pub fn set_movable(&mut self, movable: bool, cx: &mut Context<Self>) {
+        if self.movable != movable {
+            self.movable = movable;
+            cx.notify();
+        }
+    }
+
+    /// The small button beside the item's name that moves the pane to the other place (the same as Alt+Shift+P), or None.
+    fn move_button(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.movable {
+            return None;
+        }
+        let at_bottom = self.wide.is_some();
+        let (icon, tip): (L, SharedString) =
+            if at_bottom { (L::PanelRight, t!("Önizlemeyi sağa taşı").into()) } else { (L::PanelBottom, t!("Önizlemeyi alta taşı").into()) };
+        Some(
+            div()
+                .id("pv-move")
+                .flex_shrink_0()
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme::RADIUS_SM)
+                .text_color(p.text_secondary)
+                .hover(|s| s.bg(p.hover))
+                .active(|s| s.bg(p.pressed))
+                .cursor_pointer()
+                .child(Icon::new(icon).size(px(14.)))
+                .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(|_, _, _, cx| flip_position(cx)))
+                .into_any_element(),
+        )
+    }
+
     /// Called by the workspace whenever the focused item may have changed.
     pub fn set_target(&mut self, target: Option<(PathBuf, Entry)>, cx: &mut Context<Self>) {
         match target_decision(&self.target, &target) {
@@ -1459,13 +1499,25 @@ fn render_extra_sized(p: &Palette, x: &Extra, tall: bool) -> AnyElement {
     }
 }
 
+/// The preview pane moves to the other place (the toolbar's menu, Alt+Shift+P and the pane's own button), and is shown.
+pub(crate) fn flip_position(cx: &mut App) {
+    use rf_core::previewpane::PreviewPos;
+    crate::settings::update(cx, |s| {
+        s.preview_position = if s.preview_position.is_right() { PreviewPos::Bottom } else { PreviewPos::Right };
+        s.preview_open = true;
+    });
+}
+
+/// One line of the item's details, as small as it reads well: 11 px text on a 14 px line (`PROP_ROW_H`) and a narrow label, so the
+/// picture keeps the pane's room.
 fn prop_row(p: &Palette, k: &'static str, v: String) -> impl IntoElement {
     h_flex()
         .w_full()
-        .gap_2()
+        .gap(px(6.))
         .items_start()
-        .text_xs()
-        .child(div().w(px(92.)).flex_shrink_0().text_color(p.text_secondary).child(k))
+        .text_size(px(11.))
+        .line_height(px(rf_core::previewpane::PROP_ROW_H))
+        .child(div().w(px(64.)).flex_shrink_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(p.text_secondary).child(k))
         .child(div().flex_1().min_w_0().overflow_hidden().child(v))
 }
 
@@ -1575,7 +1627,7 @@ impl Preview {
     /// The pane as it is for one item (what `render` shows under the bar of a pair).
     fn render_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = Palette::for_window(window);
-        let mut col = v_flex().id("preview").size_full().p_3().gap_3().overflow_y_scroll().track_scroll(&self.scroll);
+        let mut col = v_flex().id("preview").size_full().p_2().gap_2().overflow_y_scroll().track_scroll(&self.scroll);
         let Some((path, e)) = self.target.clone() else {
             self.hide_host();
             return col
@@ -1694,6 +1746,7 @@ impl Preview {
         // A horizontal line under the picture starts a drag that makes the picture taller or shorter (issue 1133). Where the picture
         // fills the pane (no file details) there is no line: it already takes the pane's whole height.
         let resizable_picture = !fill && !text_only;
+        let move_btn = self.move_button(&p, cx);
         col = col
             .when(!text_only, |c| {
                 if !resizable_picture {
@@ -1715,10 +1768,12 @@ impl Preview {
             })
             .when(playable, |c| c.child(self.render_player_bar(&p, video, cx)))
             .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(crate::rtl::display_text(&e.name)),
+                h_flex()
+                    .w_full()
+                    .gap_1()
+                    .items_start()
+                    .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::SEMIBOLD).child(crate::rtl::display_text(&e.name)))
+                    .children(move_btn),
             );
 
         if let Some((tp, text)) = &self.text {
@@ -1750,7 +1805,7 @@ impl Preview {
             }
         }
 
-        let mut props = v_flex().w_full().gap_1p5();
+        let mut props = v_flex().w_full().gap(px(rf_core::previewpane::PROP_GAP));
         for (k, v) in self.property_rows(&path, &e, cx) {
             props = props.child(prop_row(&p, k, v));
         }
@@ -1761,13 +1816,13 @@ impl Preview {
                 let path2 = path.clone();
                 div()
                     .id("folder-size-btn")
-                    .px_3()
-                    .py_1p5()
+                    .px_2()
+                    .py(px(3.))
                     .rounded(theme::RADIUS_SM)
                     .bg(p.hover)
                     .hover(|s| s.bg(p.pressed))
                     .cursor_pointer()
-                    .text_sm()
+                    .text_xs()
                     .child(t!("Boyutu hesapla"))
                     .on_click(cx.listener(move |this, _, _, cx| this.start_folder_size(path2.clone(), cx)))
                     .into_any_element()
@@ -1780,13 +1835,13 @@ impl Preview {
             Some(
                 div()
                     .id("hash-btn")
-                    .px_3()
-                    .py_1p5()
+                    .px_2()
+                    .py(px(3.))
                     .rounded(theme::RADIUS_SM)
                     .bg(p.hover)
                     .hover(|s| s.bg(p.pressed))
                     .cursor_pointer()
-                    .text_sm()
+                    .text_xs()
                     .child(t!("Hash hesapla (MD5, SHA…)"))
                     // (the hashes open in Properties, on their own page: in the pane they squeezed the preview)
                     .on_click(cx.listener(move |this, _, _, cx| crate::properties_view::open_hashes(path2.clone(), this.images.clone(), cx)))

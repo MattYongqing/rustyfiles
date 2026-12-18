@@ -113,6 +113,7 @@ fn commands() -> Vec<Cmd> {
         cmd!("Bölmeyi üst üste böl", "", L::Rows2, SplitPaneStacked),
         cmd!("Etkin bölmeyi kapat", "Ctrl+Shift+W", L::X, CloseActivePane),
         cmd!("Önizleme paneli", "Alt+P", L::PanelRight, TogglePreview),
+        cmd!("Önizleme yerini değiştir", "Alt+Shift+P", L::PanelBottom, TogglePreviewPosition),
         cmd!("Kenar çubuğu", "Ctrl+B", L::PanelLeft, ToggleSidebar),
         cmd!("Terminalde aç", "Ctrl+Shift+`", L::SquareTerminal, OpenTerminal),
         cmd!("Terminalde yönetici olarak aç", "", L::ShieldCheck, OpenTerminalAdmin),

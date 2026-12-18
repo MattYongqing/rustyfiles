@@ -294,10 +294,10 @@ pub fn info_width(props_w: f32, has_block: bool) -> f32 {
 }
 
 /// The name line above the properties, and the gap the stack puts between its parts.
-pub const TITLE_H: f32 = 24.;
-pub const STACK_GAP: f32 = 6.;
-/// The hash button standing under the properties: two paddings of 6 and one line of 20.
-pub const HASH_BTN_H: f32 = 32.;
+pub const TITLE_H: f32 = 18.;
+pub const STACK_GAP: f32 = 4.;
+/// The hash button standing under the properties: two paddings of 3 and one line of 16 (the compact details).
+pub const HASH_BTN_H: f32 = 22.;
 
 /// The height the property columns may have in a block `props_h` high that holds the name, the columns and (under them) the hash button.
 pub fn props_avail_h(props_h: f32, hash_under: bool) -> f32 {
@@ -311,11 +311,12 @@ pub fn name_may_be_cut(chars: usize, width: f32) -> bool {
     chars as f32 * 8. > width
 }
 
-/// One line of a property (text_xs, as in the pane at the right) and the gap between lines.
-pub const PROP_ROW_H: f32 = 16.;
-pub const PROP_GAP: f32 = 6.;
-/// A column of properties needs about this much: the 92 px label and a value.
-pub const PROP_MIN_COL_W: f32 = 240.;
+/// One line of a property (11 px text on a 14 px line, as in the pane at the right) and the gap between lines: the details are kept
+/// as small as they can be read, so the picture keeps the room.
+pub const PROP_ROW_H: f32 = 14.;
+pub const PROP_GAP: f32 = 2.;
+/// A column of properties needs about this much: the 64 px label and a value.
+pub const PROP_MIN_COL_W: f32 = 180.;
 pub const PROP_COL_GAP: f32 = 20.;
 pub const PROP_MAX_COLS: usize = 4;
 
@@ -522,7 +523,8 @@ mod tests {
         // the cases the review named
         assert!(inner(420., 200., VisualKind::Wide).props_w >= PROP_MIN_COL_W);
         // a text block beside a 284 px properties block (the old Compact layout at 420): the block now gets its 160 px or the width is refused
-        assert_eq!(info_width(424., true), 240.);
+        // (half of the room: the compact 180 px column is narrower than that)
+        assert_eq!(info_width(424., true), 212.);
     }
 
     #[test]
@@ -538,13 +540,13 @@ mod tests {
 
     #[test]
     fn the_stack_of_name_properties_and_button_is_counted_in_full() {
-        // name 24 + gap 6 + columns; with the button under them also a gap 6 and 32
-        assert_eq!(props_avail_h(176., false), 146.);
-        assert_eq!(props_avail_h(176., true), 108.);
+        // name 18 + gap 4 + columns; with the button under them also a gap 4 and 22
+        assert_eq!(props_avail_h(176., false), 154.);
+        assert_eq!(props_avail_h(176., true), 128.);
         assert_eq!(props_avail_h(10., true), 0.);
-        // the case the review named: a folder (no hash) with 7 properties at pane height 200. The stack needs 24 + 6 + (7*16 + 6*6) = 178
-        // against 176 of content: it must not be planned as one column that overflows by 2 px.
-        let p = property_plan(600., props_avail_h(176., false), 7);
+        // a folder (no hash) with 11 properties at pane height 200: the stack needs 18 + 4 + (11*14 + 10*2) = 196 against 176 of
+        // content: it must not be planned as one column that overflows.
+        let p = property_plan(600., props_avail_h(176., false), 11);
         let need = |rows: usize| rows as f32 * PROP_ROW_H + rows.saturating_sub(1) as f32 * PROP_GAP;
         for r in &p.columns {
             assert!(TITLE_H + STACK_GAP + need(r.len()) <= 176., "{:?}", p.columns);
@@ -573,18 +575,18 @@ mod tests {
 
     #[test]
     fn properties_use_as_few_columns_as_the_height_needs() {
-        // 176 high shows 8 rows (8*16 + 7*6 = 170); 7 properties: one column
+        // 176 high shows 11 rows (11*14 + 10*2 = 174); 7 properties: one column
         let p = property_plan(600., 176., 7);
         assert_eq!(p.columns, vec![0..7]);
         assert!(!p.overflow);
-        // 12 properties need two columns of 6
+        // 12 properties need two columns of 6 (11 rows fit)
         let p = property_plan(600., 176., 12);
         assert_eq!(p.columns, vec![0..6, 6..12]);
         assert!(!p.overflow);
         assert_eq!(p.col_w, (600. - 20.) / 2.);
-        // 17 properties need three columns, shared evenly (6, 6, 5)
-        let p = property_plan(800., 176., 17);
-        assert_eq!(p.columns, vec![0..6, 6..12, 12..17]);
+        // 25 properties need three columns, shared evenly (9, 9, 7)
+        let p = property_plan(800., 176., 25);
+        assert_eq!(p.columns, vec![0..9, 9..18, 18..25]);
         // a narrow box has room for one column only: the rows scroll
         let p = property_plan(250., 176., 12);
         assert_eq!(p.columns, vec![0..12]);
@@ -608,7 +610,7 @@ mod tests {
         // nothing to show
         assert!(property_plan(600., 176., 0).columns.is_empty());
         // a box shorter than one row still shows one row per column
-        assert_eq!(property_plan(600., 5., 3).columns.len(), 2);
+        assert_eq!(property_plan(400., 5., 3).columns.len(), 2);
     }
 
     /// Windowless probe: the shares for common window sizes (run with --nocapture to read the table), and the invariants that must

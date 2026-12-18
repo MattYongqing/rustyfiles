@@ -135,27 +135,36 @@ impl Preview {
         });
         // a name too long for its line is cut with an ellipsis; its whole is in a tooltip
         let full_name = SharedString::from(crate::rtl::display_text(&e.name));
-        let cut = pp::name_may_be_cut(e.name.chars().count(), if has_block { info_w } else { inner.props_w });
+        let move_btn = self.move_button(&p, cx);
+        let cut = pp::name_may_be_cut(e.name.chars().count(), (if has_block { info_w } else { inner.props_w }) - if move_btn.is_some() { 26. } else { 0. });
         let info = v_flex()
             .id("pv-wide-info")
             .min_w_0()
             .h_full()
-            .gap_1p5()
+            .gap(px(pp::STACK_GAP))
             .overflow_y_scroll()
             .when(has_block, |d| d.w(px(info_w)).flex_shrink_0())
             .when(!has_block, |d| d.flex_1())
             .child(
-                div()
-                    .id("pv-wide-name")
+                h_flex()
                     .h(px(pp::TITLE_H))
                     .flex_shrink_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(full_name.clone())
-                    .when(cut, |d| d.tooltip(move |_, cx| rf_ui::tooltip::text(&full_name, cx))),
+                    .gap_1()
+                    .items_center()
+                    .child(
+                        div()
+                            .id("pv-wide-name")
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(full_name.clone())
+                            .when(cut, |d| d.tooltip(move |_, cx| rf_ui::tooltip::text(&full_name, cx))),
+                    )
+                    .children(move_btn),
             )
             .child(h_flex().gap(px(pp::PROP_COL_GAP)).items_start().children(columns))
             .children(hash_under);
@@ -216,13 +225,13 @@ impl Preview {
         Some(
             div()
                 .id("hash-btn")
-                .px_3()
-                .py_1p5()
+                .px_2()
+                .py(px(3.))
                 .rounded(theme::RADIUS_SM)
                 .bg(p.hover)
                 .hover(|s| s.bg(p.pressed))
                 .cursor_pointer()
-                .text_sm()
+                .text_xs()
                 .child(t!("Hash hesapla (MD5, SHA…)"))
                 .on_click(cx.listener(move |this, _, _, cx| crate::properties_view::open_hashes(path2.clone(), this.images.clone(), cx)))
                 .into_any_element(),

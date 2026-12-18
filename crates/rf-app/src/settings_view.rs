@@ -4273,7 +4273,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::PanelRight,
         t!("Narrow window preview"),
-        Some(t!("Preview pane behavior on narrow or vertical monitors: Close, Float over list, or Normal (always open)")),
+        Some(t!("Preview pane behavior on narrow or vertical monitors: Close, Float over list, Normal (always open), or Move to the bottom")),
         dropdown(
             "preview-narrow-mode",
             p,
@@ -4282,6 +4282,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 (crate::settings::NarrowPreviewMode::Hide, t!("Kapat").into()),
                 (crate::settings::NarrowPreviewMode::Float, t!("Float").into()),
                 (crate::settings::NarrowPreviewMode::Normal, t!("Normal (always open)").into()),
+                (crate::settings::NarrowPreviewMode::Bottom, t!("Alta taşı").into()),
             ],
             |s, v| s.preview_narrow_mode = v,
         ),

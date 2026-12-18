@@ -11870,11 +11870,19 @@ impl Render for Workspace {
         let side_w = if self.sidebar_rail { RAIL_W } else { self.sidebar_w };
         let show_sidebar = main_sidebar_visible(self.sidebar_open, self.compact.is_some(), self.viewport_w, side_w, vtab_w);
         // (at the right this is the old rule, `viewport_w >= preview_w + LIST_MIN + sidebar`; at the bottom the height decides)
-        let preview_bottom = self.preview_at_bottom(cx);
         let side_used = if show_sidebar { side_w } else { 0. };
         // The content card keeps its outer margin on both sides when there is no sidebar.
         let left_inset = if !windows_theme && !compact && !show_sidebar { 8. } else { 0. };
         let content_side_used = side_used + left_inset + vtab_w;
+        // Settings › "Narrow window preview" › "Move to the bottom": a window too narrow for the pane at the right shows it under the
+        // list instead of hiding it; the setting stays "right", so widening the window puts it back.
+        let narrow_mode = cx.global::<crate::settings::Settings>().preview_narrow_mode;
+        let preview_set_bottom = self.preview_at_bottom(cx);
+        let preview_auto_bottom = !preview_set_bottom
+            && self.picker.is_none()
+            && narrow_mode == crate::settings::NarrowPreviewMode::Bottom
+            && !self.preview_room(false, false, content_side_used, 0.);
+        let preview_bottom = preview_set_bottom || preview_auto_bottom;
         // (the height and the split's shape matter only to the bottom position: the right one reads nothing else)
         let (viewport_h, preview_stacked) = if preview_bottom { (f32::from(window.viewport_size().height), self.preview_stacked(cx)) } else { (0., false) };
         let room_for_preview = self.preview_room(preview_bottom, preview_stacked, content_side_used, viewport_h);
@@ -12290,7 +12298,6 @@ impl Render for Workspace {
         let content_left_border_w = if windows_theme { 0. } else { CONTENT_BORDER_W };
         let content_right_inset_w = if !windows_theme && !compact { CONTENT_BORDER_W + CONTENT_CARD_RIGHT_MARGIN_W } else { 0. };
         let main_row_width = (self.viewport_w - content_side_used - content_left_border_w - content_right_inset_w).max(0.);
-        let narrow_mode = cx.global::<crate::settings::Settings>().preview_narrow_mode;
         let floating_preview = !preview_bottom && !room_for_preview && narrow_mode == crate::settings::NarrowPreviewMode::Float;
         let force_normal_preview = narrow_mode == crate::settings::NarrowPreviewMode::Normal
             && normal_narrow_preview_fits(preview_bottom, room_for_preview, main_row_width);
@@ -12329,7 +12336,12 @@ impl Render for Workspace {
         // could be under it (pane closed, a dialog or the Status Center open, palette, bulk rename)
         let overlay_open = self.dialog.is_some() || crate::prompt::current(window, cx).is_some() || crate::conflict_dialog::current(window, cx).is_some() || self.ops.read(cx).open || self.palette.is_some() || self.quick_jump.is_some() || self.bulk.is_some() || crate::organizer::is_open(window, cx) || crate::prop_chooser::is_open(window, cx) || crate::torrent_choice::is_open(window, cx);
         let covered = !pane_shown || overlay_open || self.quick_look.is_some();
-        self.preview.update(cx, |pv, _| pv.set_occluded(covered));
+        // (the pane's own move button: not in a file dialog, which keeps it at the right, nor while a narrow window put it at the bottom)
+        let movable = self.picker.is_none() && !preview_auto_bottom;
+        self.preview.update(cx, |pv, cx| {
+            pv.set_occluded(covered);
+            pv.set_movable(movable, cx);
+        });
         // the window the shell engine's questions belong to (issue 187: they opened behind it)
         if window.is_window_active() {
             rf_win::fileops::set_dialog_owner(crate::look::window::hwnd_of(window));
@@ -12570,6 +12582,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &FocusPrevPane, window, cx| this.cycle_focus(false, window, cx)))
             .on_action(cx.listener(|this, _: &TogglePreview, _, cx| {
                 this.toggle_preview(cx);
+            }))
+            // (a file dialog's window keeps the pane at the right: see preview_dock)
+            .on_action(cx.listener(|this, _: &TogglePreviewPosition, _, cx| {
+                if this.picker.is_none() {
+                    crate::preview::flip_position(cx);
+                }
             }))
             .on_action(cx.listener(|this, _: &DuplicateTab, window, cx| this.duplicate_tab(this.active, window, cx)))
             .on_action(cx.listener(|this, _: &CloseOtherTabs, window, cx| this.close_other_tabs(window, cx)))
