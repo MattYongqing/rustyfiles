@@ -214,6 +214,31 @@ pub fn inner(w: f32, h: f32, kind: VisualKind) -> Inner {
     Inner { visual_w, visual_h: content_h, props_w: props_w.max(0.), props_h: content_h, actions_w }
 }
 
+/// The details strip beside the picture in the compact layout: as narrow as the name and a few wrapped lines of details read.
+pub const COMPACT_INFO_W: f32 = 200.;
+
+/// The layout the window draws in a bottom pane `w` x `h`: the picture (or the video, or the document page) takes the whole
+/// width but a narrow strip for the name and the details, which wrap there in a few lines; the hash action stands in that strip
+/// too, so there is no actions column. A file with a text, archive or shortcut block keeps the small icon, and the block gets the
+/// room beside the strip ([`compact_info_width`]).
+pub fn inner_compact(w: f32, h: f32, kind: VisualKind) -> Inner {
+    let content_h = (h - 2. * WIDE_PAD).max(48.);
+    let room = (w - 2. * WIDE_PAD - WIDE_GAP).max(0.);
+    let visual_w = match kind {
+        VisualKind::Compact => VISUAL_MIN_W,
+        VisualKind::Audio => (room - COMPACT_INFO_W).max(AUDIO_MIN_W),
+        VisualKind::Picture | VisualKind::Wide => (room - COMPACT_INFO_W).max(VISUAL_MIN_W),
+    }
+    .min(room);
+    Inner { visual_w, visual_h: content_h, props_w: (room - visual_w).max(0.), props_h: content_h, actions_w: None }
+}
+
+/// The width of the details strip when a text / archive / shortcut block stands after it in a box `props_w` wide: the strip,
+/// unless the block would get less than [`BLOCK_MIN_W`].
+pub fn compact_info_width(props_w: f32) -> f32 {
+    COMPACT_INFO_W.min(props_w - WIDE_GAP - BLOCK_MIN_W).max(0.)
+}
+
 /// The share of the room the box at the left keeps when the user drags the line between it and the details (issue 784: the
 /// splitters inside the wide pane), and the least and the most it may be.
 pub const SPLIT_MIN: f32 = 0.15;
@@ -562,6 +587,31 @@ mod tests {
                         assert!(stack <= h - 24. + 0.01, "under {under} count {count} h {h}");
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_compact_layout_gives_the_picture_all_but_the_details_strip() {
+        // a 1200 x 300 pane: 1200 - 24 - 16 = 1160 of room, the strip keeps 200
+        let i = inner_compact(1200., 300., VisualKind::Wide);
+        assert_eq!((i.visual_w, i.props_w, i.actions_w), (960., 200., None));
+        assert_eq!(inner_compact(1200., 300., VisualKind::Picture).visual_w, 960.);
+        assert_eq!(i.visual_h, 276.);
+        // a file with its own text block keeps the small icon; the strip and the block share the rest
+        let c = inner_compact(1200., 300., VisualKind::Compact);
+        assert_eq!((c.visual_w, c.props_w), (VISUAL_MIN_W, 1160. - VISUAL_MIN_W));
+        assert_eq!(compact_info_width(c.props_w), COMPACT_INFO_W);
+        // a narrow box: the block keeps its least width before the strip does
+        assert_eq!(compact_info_width(300.), 300. - WIDE_GAP - BLOCK_MIN_W);
+        assert_eq!(compact_info_width(100.), 0.);
+        // an audio file's box stays wide enough for its player bar
+        assert!(inner_compact(400., 200., VisualKind::Audio).visual_w >= AUDIO_MIN_W);
+        // the parts never take more than the pane, at any size
+        for w in [0., 100., 560., 900., 2400.] {
+            for kind in [VisualKind::Picture, VisualKind::Wide, VisualKind::Compact, VisualKind::Audio] {
+                let i = inner_compact(w, 200., kind);
+                assert!(i.props_w >= 0. && i.visual_w <= (w - 2. * WIDE_PAD - WIDE_GAP).max(0.) + 0.01, "{kind:?} {w}: {i:?}");
             }
         }
     }

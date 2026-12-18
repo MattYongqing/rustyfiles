@@ -1508,6 +1508,43 @@ pub(crate) fn flip_position(cx: &mut App) {
     });
 }
 
+/// The item's details as a few wrapped lines ("Type PDF Document  Size 79 KB  Pages 2 …"): each label in the secondary colour
+/// beside its value, and the action (hash, folder size) at the end as a small chip. Used under the picture at the right and in the
+/// strip beside it at the bottom: the details take as little room as they can be read in, the picture keeps the rest.
+pub(super) fn details_flow(p: &Palette, rows: Vec<(&'static str, String)>, action: Option<AnyElement>) -> AnyElement {
+    h_flex()
+        .w_full()
+        .flex_wrap()
+        .items_start()
+        .gap_x_3()
+        .gap_y(px(1.))
+        .text_size(px(11.))
+        .line_height(px(rf_core::previewpane::PROP_ROW_H))
+        .children(rows.into_iter().map(|(k, v)| {
+            h_flex()
+                .max_w_full()
+                .min_w_0()
+                .gap_1()
+                .items_start()
+                .child(div().flex_shrink_0().text_color(p.text_secondary).child(k))
+                .child(div().min_w_0().overflow_hidden().child(v))
+        }))
+        .children(action)
+        .into_any_element()
+}
+
+/// The small chip that ends the details: the hash action, or a folder's size on request.
+pub(super) fn detail_chip(id: &'static str, label: SharedString, p: &Palette) -> Stateful<Div> {
+    div()
+        .id(id)
+        .px_1p5()
+        .rounded(theme::RADIUS_SM)
+        .bg(p.hover)
+        .hover(|s| s.bg(p.pressed))
+        .cursor_pointer()
+        .child(label)
+}
+
 /// One line of the item's details, as small as it reads well: 11 px text on a 14 px line (`PROP_ROW_H`) and a narrow label, so the
 /// picture keeps the pane's room.
 fn prop_row(p: &Palette, k: &'static str, v: String) -> impl IntoElement {
@@ -1654,8 +1691,8 @@ impl Preview {
         // Without the file details under it the picture takes the pane's whole height, as Explorer's preview pane does (asked on the
         // rustyfiles Discord: "full half of the screen view would make it work like Windows"); a text or an archive's list below
         // keeps the fixed sizes.
-        let fill = !cx.global::<crate::settings::Settings>().preview_details
-            && !self.text.as_ref().is_some_and(|(tp, _)| *tp == path)
+        // The details are a few wrapped lines now, so the picture fills the pane above them too (not only when they are off).
+        let fill = !self.text.as_ref().is_some_and(|(tp, _)| *tp == path)
             && !self.extra.as_ref().is_some_and(|(xp, _)| *xp == path);
         // The picture's height at the right: dragged from the line under it (issue 1133); a document page starts taller than a picture.
         let picture_default = if handler { rf_core::previewpane::PICTURE_HANDLER_DEFAULT_H } else { rf_core::previewpane::PICTURE_DEFAULT_H };
@@ -1686,7 +1723,7 @@ impl Preview {
             let hp = real.unwrap_or_else(|| path.clone());
             div()
                 .w_full()
-                .map(|d| if fill { d.flex_1().min_h(px(232.)) } else { d.h(px(picture_h)) })
+                .map(|d| if fill { d.flex_1().min_h(px(160.)) } else { d.h(px(picture_h)) })
                 .rounded(theme::RADIUS)
                 .bg(p.hover)
                 .child(
@@ -1732,7 +1769,7 @@ impl Preview {
             };
             div()
                 .w_full()
-                .map(|d| if fill { d.flex_1().min_h(px(232.)) } else { d.h(px(picture_h)) })
+                .map(|d| if fill { d.flex_1().min_h(px(160.)) } else { d.h(px(picture_h)) })
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1805,25 +1842,13 @@ impl Preview {
             }
         }
 
-        let mut props = v_flex().w_full().gap(px(rf_core::previewpane::PROP_GAP));
-        for (k, v) in self.property_rows(&path, &e, cx) {
-            props = props.child(prop_row(&p, k, v));
-        }
+        let rows = self.property_rows(&path, &e, cx);
         let hash_section: Option<AnyElement> = if e.is_dir() {
             // a folder's size on request (discussion 1127): the button until it is asked for
             let asked = self.folder_size.as_ref().is_some_and(|(fp, _)| *fp == path);
             (cx.global::<crate::settings::Settings>().preview_folder_size_on_request && !asked && !crate::archive_view::is_browsable_path(&path)).then(|| {
                 let path2 = path.clone();
-                div()
-                    .id("folder-size-btn")
-                    .px_2()
-                    .py(px(3.))
-                    .rounded(theme::RADIUS_SM)
-                    .bg(p.hover)
-                    .hover(|s| s.bg(p.pressed))
-                    .cursor_pointer()
-                    .text_xs()
-                    .child(t!("Boyutu hesapla"))
+                detail_chip("folder-size-btn", t!("Boyutu hesapla").into(), &p)
                     .on_click(cx.listener(move |this, _, _, cx| this.start_folder_size(path2.clone(), cx)))
                     .into_any_element()
             })
@@ -1833,16 +1858,7 @@ impl Preview {
         } else {
             let path2 = path.clone();
             Some(
-                div()
-                    .id("hash-btn")
-                    .px_2()
-                    .py(px(3.))
-                    .rounded(theme::RADIUS_SM)
-                    .bg(p.hover)
-                    .hover(|s| s.bg(p.pressed))
-                    .cursor_pointer()
-                    .text_xs()
-                    .child(t!("Hash hesapla (MD5, SHA…)"))
+                detail_chip("hash-btn", t!("Hash hesapla (MD5, SHA…)").into(), &p)
                     // (the hashes open in Properties, on their own page: in the pane they squeezed the preview)
                     .on_click(cx.listener(move |this, _, _, cx| crate::properties_view::open_hashes(path2.clone(), this.images.clone(), cx)))
                     .into_any_element(),
@@ -1852,7 +1868,7 @@ impl Preview {
         if !cx.global::<crate::settings::Settings>().preview_details {
             return self.with_scrollbar(col.into_any_element());
         }
-        self.with_scrollbar(col.child(div().w_full().h(px(1.)).bg(p.divider)).child(props).children(hash_section).into_any_element())
+        self.with_scrollbar(col.child(details_flow(&p, rows, hash_section)).into_any_element())
     }
 }
 
