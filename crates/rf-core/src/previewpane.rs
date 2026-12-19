@@ -58,6 +58,10 @@ pub const LIST_MIN_H: f32 = 180.;
 /// Narrower than this the bottom pane has no room for the widest thing it has to show: an icon, a column of properties
 /// (`PROP_MIN_COL_W`) and a text block (`BLOCK_MIN_W`) side by side. It is not shown (as the right pane is not shown in a narrow window).
 pub const BOTTOM_MIN_W: f32 = 560.;
+/// The bottom pane draws the compact layout (`inner_compact`: the picture and a details strip that wraps), which needs much less:
+/// the padding, the smallest picture, the gap and a strip of details. A window too narrow for the pane at the right moves it to the
+/// bottom (Settings › "Narrow window preview" › "Move to the bottom"), so the bottom must fit where the right did not.
+pub const BOTTOM_COMPACT_MIN_W: f32 = 2. * WIDE_PAD + VISUAL_MIN_W + WIDE_GAP + 160.;
 
 /// The pane at the right fits when the list keeps its minimum width. `viewport_w` is the window, `side_w` the sidebar if it is shown.
 /// (This is the rule the window used before the pane could move; it stays as it was.)
@@ -78,7 +82,7 @@ pub fn bottom_max(area_h: f32, stacked: bool) -> f32 {
 
 /// The bottom pane fits when it can be at least `BOTTOM_MIN_H` high with the list(s) above keeping their minimum, and wide enough.
 pub fn bottom_fits(area_w: f32, area_h: f32, stacked: bool) -> bool {
-    area_w >= BOTTOM_MIN_W && bottom_max(area_h, stacked) >= BOTTOM_MIN_H
+    area_w >= BOTTOM_COMPACT_MIN_W && bottom_max(area_h, stacked) >= BOTTOM_MIN_H
 }
 
 /// A stored height made safe: finite and inside the range (a hand-edited file may hold anything).
@@ -412,8 +416,8 @@ mod tests {
         assert_eq!(bottom_height(200., 300., 1000., false), Some(120.));
         assert_eq!(bottom_height(200., 299.9, 1000., false), None);
         // too narrow
-        assert_eq!(bottom_height(200., 800., BOTTOM_MIN_W - 1., false), None);
-        assert_eq!(bottom_height(200., 800., BOTTOM_MIN_W, false), Some(200.));
+        assert_eq!(bottom_height(200., 800., BOTTOM_COMPACT_MIN_W - 1., false), None);
+        assert_eq!(bottom_height(200., 800., BOTTOM_COMPACT_MIN_W, false), Some(200.));
         // wishes outside the range are brought inside it
         assert_eq!(bottom_height(10., 800., 1000., false), Some(120.));
         assert_eq!(bottom_height(f32::NAN, 800., 1000., false), Some(BOTTOM_DEFAULT_H));
@@ -481,8 +485,17 @@ mod tests {
         // no room: the list keeps the area and there is no pane
         let l = bottom_layout(1000., 290., 200., false);
         assert_eq!((l.pane_h, l.list_h), (None, 290.));
-        let l = bottom_layout(BOTTOM_MIN_W - 1., 900., 200., false);
+        let l = bottom_layout(BOTTOM_COMPACT_MIN_W - 1., 900., 200., false);
         assert_eq!(l.pane_h, None);
+    }
+
+    #[test]
+    fn a_narrow_window_still_has_room_for_the_compact_bottom_pane() {
+        // a 960 px window at 150 % with the sidebar shown leaves about 400 px beside it: the pane used to need 560 and was hidden
+        assert!(bottom_fits(400., 600., false));
+        let s = inner_compact(400., 200., VisualKind::Picture);
+        assert!(s.visual_w >= 96. && s.props_w > 0.);
+        assert!(!bottom_fits(BOTTOM_COMPACT_MIN_W - 1., 600., false));
     }
 
     #[test]
@@ -675,7 +688,7 @@ mod tests {
                 // the list(s) and the pane never exceed the area, and the lists keep their minimum whenever there is a pane
                 assert!(l.list_h + l.pane_h.unwrap_or(0.) <= ah + 0.001);
                 if l.pane_h.is_some() {
-                    assert!(l.list_h >= list_min_h(stacked) && aw >= BOTTOM_MIN_W);
+                    assert!(l.list_h >= list_min_h(stacked) && aw >= BOTTOM_COMPACT_MIN_W);
                 }
             }
         }

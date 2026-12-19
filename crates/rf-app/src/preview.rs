@@ -1097,7 +1097,7 @@ impl Preview {
     }
 
     /// The small button beside the item's name that moves the pane to the other place (the same as Alt+Shift+P), or None.
-    fn move_button(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn move_button(&self, p: &Palette) -> Option<AnyElement> {
         if !self.movable {
             return None;
         }
@@ -1120,7 +1120,7 @@ impl Preview {
                 .child(Icon::new(icon).size(px(14.)))
                 .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(|_, _, _, cx| flip_position(cx)))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::TogglePreviewPosition), cx))
                 .into_any_element(),
         )
     }
@@ -1783,7 +1783,7 @@ impl Preview {
         // A horizontal line under the picture starts a drag that makes the picture taller or shorter (issue 1133). Where the picture
         // fills the pane (no file details) there is no line: it already takes the pane's whole height.
         let resizable_picture = !fill && !text_only;
-        let move_btn = self.move_button(&p, cx);
+        let move_btn = self.move_button(&p);
         col = col
             .when(!text_only, |c| {
                 if !resizable_picture {

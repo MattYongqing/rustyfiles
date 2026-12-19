@@ -118,7 +118,7 @@ impl Preview {
         let info_w = if has_block { pp::compact_info_width(inner.props_w) } else { inner.props_w };
         // a name too long for its line is cut with an ellipsis; its whole is in a tooltip
         let full_name = SharedString::from(crate::rtl::display_text(&e.name));
-        let move_btn = self.move_button(&p, cx);
+        let move_btn = self.move_button(&p);
         let cut = pp::name_may_be_cut(e.name.chars().count(), (if has_block { info_w } else { inner.props_w }) - if move_btn.is_some() { 26. } else { 0. });
         let info = v_flex()
             .id("pv-wide-info")
