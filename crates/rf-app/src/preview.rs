@@ -1781,7 +1781,7 @@ impl Preview {
         // a text file whose text is shown: no big type icon above it, the text takes the room (issue 800)
         let text_only = !playable && !icons::has_thumbnail(&e) && self.text.as_ref().is_some_and(|(tp, _)| *tp == path);
         // A horizontal line under the picture starts a drag that makes the picture taller or shorter (issue 1133). Where the picture
-        // fills the pane (no file details) there is no line: it already takes the pane's whole height.
+        // fills the pane (no text or archive list under it) there is no line: it already takes the pane's whole height.
         let resizable_picture = !fill && !text_only;
         let move_btn = self.move_button(&p);
         col = col
