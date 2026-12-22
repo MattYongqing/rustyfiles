@@ -868,9 +868,8 @@ pub struct Workspace {
     /// The window has no room for the open preview pane, which then hides (`preview_room`): the toolbar's button shows it off, and a
     /// press closes the preview (issue 1458: the button stayed lit while the pane was gone).
     preview_no_room: bool,
-    /// What the sidebar, the card's inset and the tab column took from the window's width at the last frame: the move button needs it to
-    /// know how wide the pane at the right may be.
-    preview_side_used: f32,
+    /// The last frame put the pane at the bottom because the window is too narrow for it at the right: the position cannot be switched then.
+    preview_auto_bottom: bool,
     /// Space: big preview of the focused item over the file list.
     quick_look: Option<Entity<Preview>>,
     shelf: Entity<crate::shelf_view::ShelfView>,
@@ -2866,7 +2865,7 @@ impl Workspace {
             quick_look: None,
             preview_open: prefs.preview_open,
             preview_no_room: false,
-            preview_side_used: 0.,
+            preview_auto_bottom: false,
             shelf,
             shelf_open: false,
             address,
@@ -10659,32 +10658,12 @@ fn sidebar_drag_max(viewport_w: f32) -> f32 {
     (viewport_w - rf_core::previewpane::LIST_MIN_W).clamp(SIDEBAR_MIN, SIDEBAR_MAX)
 }
 impl Workspace {
-    /// The widest the pane at the right may be in this window with the list keeping its minimum, or None when not even the narrowest
-    /// pane fits.
-    fn right_preview_room(&self) -> Option<f32> {
-        let room = self.viewport_w - self.preview_side_used - rf_core::previewpane::LIST_MIN_W;
-        (room >= PREVIEW_MIN).then(|| room.min(PREVIEW_MAX))
-    }
-
-    /// Alt+Shift+P, the palette and the pane's own button. When the pane is at the right but a narrow window showed it at the bottom
-    /// ("Move to the bottom"), moving it to the right means making it narrow enough to fit there: a width saved in a wider window (or
-    /// on a larger screen) would otherwise keep it at the bottom whatever the button said.
+    /// Alt+Shift+P, the palette and the pane's own button. Nothing happens while a narrow window shows the pane at the bottom ("Move to
+    /// the bottom"): not even the narrowest pane fits at the right then.
     fn toggle_preview_position(&mut self, cx: &mut Context<Self>) {
-        let s = cx.global::<crate::settings::Settings>();
-        let auto_bottom = s.preview_position.is_right()
-            && s.preview_narrow_mode == crate::settings::NarrowPreviewMode::Bottom
-            && !self.preview_room(false, false, self.preview_side_used, 0.);
-        if !auto_bottom {
+        if !self.preview_auto_bottom {
             crate::preview::flip_position(cx);
-            return;
         }
-        let Some(w) = self.right_preview_room() else { return };
-        self.preview_w = w;
-        crate::settings::update(cx, |s| {
-            s.preview_width = w;
-            s.preview_open = true;
-        });
-        cx.notify();
     }
 }
 
@@ -12371,9 +12350,8 @@ impl Render for Workspace {
         let overlay_open = self.dialog.is_some() || crate::prompt::current(window, cx).is_some() || crate::conflict_dialog::current(window, cx).is_some() || self.ops.read(cx).open || self.palette.is_some() || self.quick_jump.is_some() || self.bulk.is_some() || crate::organizer::is_open(window, cx) || crate::prop_chooser::is_open(window, cx) || crate::torrent_choice::is_open(window, cx);
         let covered = !pane_shown || overlay_open || self.quick_look.is_some();
         // (the pane's own move button: not in a file dialog, which keeps it at the right, nor while a narrow window put it at the bottom)
-        // (a narrow window put the pane at the bottom: the button stays while a narrower pane can fit at the right, and makes it so)
-        self.preview_side_used = content_side_used;
-        let movable = self.picker.is_none() && (!preview_auto_bottom || self.right_preview_room().is_some());
+        self.preview_auto_bottom = preview_auto_bottom;
+        let movable = self.picker.is_none() && !preview_auto_bottom;
         self.preview.update(cx, |pv, cx| {
             pv.set_occluded(covered);
             pv.set_movable(movable, cx);
