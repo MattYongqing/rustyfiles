@@ -1118,7 +1118,7 @@ impl Preview {
                 .active(|s| s.bg(p.pressed))
                 .cursor_pointer()
                 .child(Icon::new(icon).size(px(14.)))
-                .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+                .tooltip(move |_, cx| rf_ui::tooltip::text(&tip, cx))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::TogglePreviewPosition), cx))
                 .into_any_element(),
